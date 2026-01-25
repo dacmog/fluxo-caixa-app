@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String?
+  email     String   @unique
+  password  String   // hashed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  wallets   Wallet[]
+  accounts  Account[]
+  cards     CreditCard[]
+  reserves  Reserve[]
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  includeInFreeBalance Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id])
+  accounts  Account[]
+  reserves  Reserve[]
+  cards     CreditCard[]
+  statementLines StatementLine[]
+}
+
+model Account {
+  id        String   @id @default(cuid())
+  userId    String
+  walletId  String
+  name      String
+  bankName  String?
+  currency  String   @default("BRL")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id])
+  wallet    Wallet   @relation(fields: [walletId], references: [id])
+
+  imports   ImportedBankTransaction[]
+  snapshots AccountBalanceSnapshot[]
+  statementLines StatementLine[]
+}
+
+model AccountBalanceSnapshot {
+  id        String   @id @default(cuid())
+  accountId String
+  asOfDate  DateTime // data do último saldo conhecido (pós-importação)
+  balance   Decimal  @db.Decimal(14,2)
+  createdAt DateTime @default(now())
+
+  account   Account  @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, asOfDate])
+}
+
+model StatementLine {
+  id          String   @id @default(cuid())
+  userId      String
+  walletId    String
+  accountId   String
+
+  description String
+  amount      Decimal  @db.Decimal(14,2) // + entrada / - saída
+
+  plannedDate DateTime
+  postedDate  DateTime?
+
+  status      StatementStatus @default(PLANNED)
+  source      StatementSource @default(MANUAL)
+
+  // conciliação
+  importedTransactionId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User    @relation(fields: [userId], references: [id])
+  wallet    Wallet  @relation(fields: [walletId], references: [id])
+  account   Account @relation(fields: [accountId], references: [id])
+  imported  ImportedBankTransaction? @relation(fields: [importedTransactionId], references: [id])
+
+  @@index([accountId, plannedDate])
+  @@index([accountId, postedDate])
+}
+
+enum StatementStatus {
+  PLANNED
+  RECONCILED
+  OVERDUE
+  RESCHEDULED
+}
+
+enum StatementSource {
+  MANUAL
+  RECURRING
+  IMPORT
+  CC_PAYMENT
+  TRANSFER
+}
+
+model ImportedBankTransaction {
+  id          String   @id @default(cuid())
+  accountId   String
+  postedDate  DateTime
+  amount      Decimal  @db.Decimal(14,2)
+  descriptionRaw String
+
+  importBatchId String
+  createdAt   DateTime @default(now())
+
+  account     Account @relation(fields: [accountId], references: [id])
+  statementLine StatementLine?
+
+  @@index([accountId, postedDate])
+  @@index([importBatchId])
+}
+
+model Reserve {
+  id        String   @id @default(cuid())
+  userId    String
+  walletId  String
+  name      String
+  value     Decimal  @db.Decimal(14,2)
+  liquidity String? // ex: D+0, D+1
+  entersFreeBalance Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User   @relation(fields: [userId], references: [id])
+  wallet    Wallet @relation(fields: [walletId], references: [id])
+}
+
+model CreditCard {
+  id        String   @id @default(cuid())
+  userId    String
+  walletId  String
+  name      String
+  limit     Decimal  @db.Decimal(14,2)
+  personalLimit Decimal? @db.Decimal(14,2)
+  closingDay Int
+  dueDay     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User   @relation(fields: [userId], references: [id])
+  wallet    Wallet @relation(fields: [walletId], references: [id])
+}
