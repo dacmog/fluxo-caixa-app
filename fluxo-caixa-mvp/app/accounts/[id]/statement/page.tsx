@@ -49,7 +49,7 @@ export default async function AccountStatementPage({ params }: { params: { id: s
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const rows = lines.map((l) => {
+ const rows = lines.map((l: any) => {
     running += Number(l.amount);
     const planned = new Date(l.plannedDate);
     planned.setHours(0, 0, 0, 0);
